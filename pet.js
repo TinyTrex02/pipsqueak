@@ -3,11 +3,12 @@
 const BOX = 300, OX = 150, OY = 262, TAU = Math.PI * 2;
 
 const CHOICES = {
-  style: { bobble: 'Bobblehead', cartoon: 'Cartoon', pixel: 'Pixel', comic: 'Comic', jelly: 'Jelly' },
+  style: { bobble: 'Bobblehead', brick: 'Brick', cartoon: 'Cartoon', pixel: 'Pixel', comic: 'Comic', jelly: 'Jelly' },
   species: { cat: 'Cat', dog: 'Dog', bunny: 'Bunny', bear: 'Bear', person: 'Person' },
   pattern: { none: 'Plain', patch: 'Eye patch', blaze: 'Blaze', stripes: 'Stripes', spots: 'Spots' },
-  hair: { none: 'None', short: 'Short', long: 'Long', curly: 'Curly', bun: 'Bun', spiky: 'Spiky' },
+  hair: { own: 'From photo', none: 'None', short: 'Short', long: 'Long', curly: 'Curly', bun: 'Bun', spiky: 'Spiky' },
   hat: { none: 'None', party: 'Party hat', crown: 'Crown', beanie: 'Beanie', bow: 'Bow', shades: 'Shades', phones: 'Headphones' },
+  bold: { soft: 'A little', bold: 'A lot', wild: 'Wild' },
   freq: { always: 'Stays all day', often: 'Every few minutes', some: 'A few times an hour', rare: 'Once in a while' },
   size: { s: 'Small', m: 'Medium', l: 'Large' },
 };
@@ -16,8 +17,8 @@ const TRICKS = {
   balloon: 'Balloon ride', snack: 'Snack', peek: 'Peekaboo', sneeze: 'Sneeze', type: 'Tiny laptop', chase: 'Chase cursor',
 };
 const SAMPLE = {
-  name: 'Biscuit', style: 'cartoon', species: 'cat', fur: '#f59a3c', fur2: '#fff1dc', pattern: 'stripes', eye: '#2b1420',
-  hair: 'short', hairColor: '#4a2c1d', beard: false, glasses: false, outfit: '#2f5bff', hat: 'none', head: '',
+  name: 'Biscuit', style: 'bobble', species: 'cat', fur: '#f59a3c', fur2: '#fff1dc', pattern: 'stripes', eye: '#2b1420',
+  hair: 'short', hairColor: '#4a2c1d', beard: false, tache: false, glasses: false, outfit: '#2f5bff', hat: 'none', face: null, bold: 'bold',
   tricks: Object.keys(TRICKS), freq: 'often', size: 'm', lines: ['You got this!', 'Is it snack o’clock?'],
   birthday: '', water: false, stretch: false,
 };
@@ -28,9 +29,10 @@ function cleanPet(o, base = SAMPLE) {
   if (!o || typeof o !== 'object') return p;
   for (const k in CHOICES) if (Object.hasOwn(CHOICES[k], o[k])) p[k] = o[k];
   for (const k of ['fur', 'fur2', 'eye', 'hairColor', 'outfit']) if (/^#[0-9a-f]{6}$/i.test(o[k])) p[k] = o[k];
-  for (const k of ['beard', 'glasses', 'water', 'stretch']) if (typeof o[k] === 'boolean') p[k] = o[k];
+  for (const k of ['beard', 'tache', 'glasses', 'water', 'stretch']) if (typeof o[k] === 'boolean') p[k] = o[k];
   if (typeof o.name === 'string') p.name = o.name.slice(0, 24);
-  if (typeof o.head === 'string' && (o.head === '' || /^data:image\/(png|webp|jpeg);base64,[\w+/=]+$/.test(o.head)) && o.head.length < 2e6) p.head = o.head;
+  if ('face' in o) p.face = cleanFace(o.face);
+  if (!p.face && p.hair === 'own') p.hair = 'short';
   if (Array.isArray(o.tricks)) p.tricks = Object.keys(TRICKS).filter(k => o.tricks.includes(k));
   if (Array.isArray(o.lines)) p.lines = o.lines.filter(s => typeof s === 'string' && s.trim()).slice(0, 12).map(s => s.slice(0, 80));
   if (o.birthday === '' || /^\d\d-\d\d$/.test(o.birthday)) p.birthday = o.birthday;
@@ -46,30 +48,8 @@ function shade(hex, k) { // k<0 darker, k>0 lighter
 // Load events, not img.decode(): decode can wait forever while the window is hidden.
 const loadImage = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('image')); i.src = src; });
 
-// Photo head: keep the picture, plus a posterised version for the comic style.
-async function loadHead(pet) {
-  if (!pet.head) return null;
-  const img = await loadImage(pet.head);
-  const plain = mk(256), a = plain.getContext('2d'); a.drawImage(img, 0, 0, 256, 256);
-  const row = a.getImageData(0, 184, 256, 1).data, on = [...Array(256).keys()].filter(i => row[i * 4 + 3] > 128); // how wide the head is at the mouth
-  const comic = mk(256), b = comic.getContext('2d'); b.drawImage(plain, 0, 0);
-  const d = b.getImageData(0, 0, 256, 256), px = d.data, tones = [], hist = new Array(256).fill(0); let n = 0;
-  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { hist[px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11 | 0]++; n++; }
-  for (let v = 0, c = 0; v < 256; v++) { c += hist[v]; while (tones.length < 3 && c >= n * [.18, .45, .75][tones.length]) tones.push(v); }
-  const inks = ['#2b1420', '#d6300f', '#ffb03a', '#fff3d9'].map(h => parseInt(h.slice(1), 16));
-  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-    const i = (y * 256 + x) * 4, l = px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
-    let k = tones.findIndex(v => l < v); if (k < 0) k = 3;
-    if (k === 1 && ((x % 8) - 4) ** 2 + ((y % 8) - 4) ** 2 < 5) k = 2; // halftone dots
-    px[i] = inks[k] >> 16; px[i + 1] = inks[k] >> 8 & 255; px[i + 2] = inks[k] & 255;
-  }
-  b.putImageData(d, 0, 0);
-  plain.gap = comic.gap = on.length ? [on[0] / 256, on.at(-1) / 256] : [.25, .75];
-  return { plain, comic };
-}
-
 /* ---------- drawing ---------- */
-const ell = (c, x, y, rx, ry = rx, r = 0) => { c.beginPath(); c.ellipse(x, y, Math.max(rx, .1), Math.max(ry, .1), r, 0, TAU); };
+const ell = (c, x, y, rx, ry = rx, r = 0) => { c.beginPath(); c.ellipse(x, y, Math.max(rx, 1e-4), Math.max(ry, 1e-4), r, 0, TAU); };
 const paint = (c, fill, ink, w = 4) => { if (fill) { c.fillStyle = fill; c.fill(); } if (ink) { c.strokeStyle = ink; c.lineWidth = w; c.stroke(); } };
 const line = (c, pts, ink, w) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.strokeStyle = ink; c.lineWidth = w; c.stroke(); };
 const poly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); };
@@ -107,66 +87,31 @@ function drawEars(c, pet, p, ink) {
     if (pet.species === 'dog') { c.translate(44, -154); c.rotate(-.35 + flop); ell(c, 8, 24, 15, 31); paint(c, pet.pattern === 'none' ? shade(f, -.22) : shade(f, -.3), ink); }
     if (pet.species === 'bunny') { c.translate(20, -162); c.rotate(.18 + flop); ell(c, 0, -27, 13, 36); paint(c, f, ink); ell(c, 0, -25, 6, 25); paint(c, '#ffb3c0'); }
     if (pet.species === 'bear') { ell(c, 40, -160, 17); paint(c, f, ink); ell(c, 40, -159, 9); paint(c, shade(f, -.2)); }
-    if (pet.species === 'person') { ell(c, 50, -116, 9, 11); paint(c, f, ink); }
     c.restore();
   }
 }
-function drawCartoonHead(c, pet, p, part) { // part 'back' draws only the long hair that hangs behind the body
-  const f = pet.fur, ink = shade(f, -.72), human = pet.species === 'person', hc = pet.hairColor, hink = shade(hc, -.55);
-  const rx = human ? 50 : 56, ry = 49;
-  if (human) {
-    if (part === 'back') { c.beginPath(); c.moveTo(-54, -130); c.bezierCurveTo(-62, -200, 62, -200, 54, -130); c.quadraticCurveTo(64, -80, 50, -62); c.lineTo(-50, -62); c.quadraticCurveTo(-64, -80, -54, -130); paint(c, hc, hink); return; }
-    if (pet.hair === 'bun') { ell(c, 0, -180, 20); paint(c, hc, hink); }
-    if (pet.hair === 'curly') for (let i = 0; i < 11; i++) { const a = Math.PI * (.92 + i * .116); ell(c, Math.cos(a) * 50, -122 + Math.sin(a) * 48, 17); paint(c, hc, hink); }
-  }
-  if (pet.species !== 'dog') drawEars(c, pet, p, ink);
-  ell(c, 0, -122, rx, ry); paint(c, f, ink);
-  c.save(); ell(c, 0, -122, rx - 2, ry - 2); c.clip();
-  if (human) {
-    if (pet.beard) { c.beginPath(); c.moveTo(-60, -112); c.quadraticCurveTo(-34, -92, 0, -98); c.quadraticCurveTo(34, -92, 60, -112); c.lineTo(60, -60); c.lineTo(-60, -60); c.closePath(); paint(c, hc); }
-  } else {
-    const m = pet.fur2;
-    if (pet.pattern === 'patch') { ell(c, 25, -122, 23, 26, .2); paint(c, m); }
-    if (pet.pattern === 'blaze') { c.beginPath(); c.moveTo(0, -178); c.quadraticCurveTo(6, -120, 36, -92); c.lineTo(20, -60); c.lineTo(-20, -60); c.lineTo(-36, -92); c.quadraticCurveTo(-6, -120, 0, -178); paint(c, m); }
-    if (pet.pattern === 'spots') for (const [x, y, r] of [[-34, -146, 11], [26, -156, 9], [42, -120, 8], [-46, -112, 7]]) { ell(c, x, y, r, r * .85); paint(c, m); }
-    if (pet.pattern === 'stripes') { c.lineCap = 'round'; const s = shade(f, -.32); for (const x of [-13, 0, 13]) line(c, [[x, -172], [x * .8, -153 + Math.abs(x) * .3]], s, 6); for (const d of [-1, 1]) for (const y of [-120, -107]) line(c, [[d * 58, y - 3], [d * 43, y]], s, 5); }
-    ell(c, 0, -97, 22, 16); paint(c, m);
-  }
-  ell(c, 0, -72, 60, 16); paint(c, 'rgba(60,10,40,.10)');
-  c.restore();
-  if (pet.species === 'dog') drawEars(c, pet, p, ink);
-  if (human && pet.hair !== 'none') {
-    c.save(); ell(c, 0, -122, rx + 2, ry + 2); c.clip();
-    c.beginPath(); c.moveTo(-64, -118); c.quadraticCurveTo(-46, -138, -30, -147); c.quadraticCurveTo(10, -134, 36, -150); c.quadraticCurveTo(48, -138, 64, -118); c.lineTo(64, -190); c.lineTo(-64, -190); c.closePath(); paint(c, hc, hink); c.restore();
-    c.beginPath(); c.ellipse(0, -122, rx + 1, ry + 1, 0, Math.PI * 1.06, Math.PI * 1.94); paint(c, null, hink);
-    if (pet.hair === 'spiky') { poly(c, [[-46, -146], [-48, -178], [-26, -166], [-16, -192], [0, -170], [18, -194], [26, -166], [48, -176], [46, -146]]); c.lineJoin = 'round'; paint(c, hc, hink); }
-  }
+// Markings, eyes, nose and mouth of an animal. Also printed onto the 3D toys.
+function paintPetFace(c, pet, p, flat) {
+  const f = pet.fur, ink = shade(f, -.72), m = pet.fur2;
+  if (pet.pattern === 'patch') { ell(c, 25, -122, 23, 26, .2); paint(c, m); }
+  if (pet.pattern === 'blaze') { c.beginPath(); c.moveTo(0, -178); c.quadraticCurveTo(6, -120, 36, -92); c.lineTo(20, -60); c.lineTo(-20, -60); c.lineTo(-36, -92); c.quadraticCurveTo(-6, -120, 0, -178); paint(c, m); }
+  if (pet.pattern === 'spots') for (const [x, y, r] of [[-34, -146, 11], [26, -156, 9], [42, -120, 8], [-46, -112, 7]]) { ell(c, x, y, r, r * .85); paint(c, m); }
+  if (pet.pattern === 'stripes') { c.lineCap = 'round'; const s = shade(f, -.32); for (const x of [-13, 0, 13]) line(c, [[x, -172], [x * .8, -153 + Math.abs(x) * .3]], s, 6); for (const d of [-1, 1]) for (const y of [-120, -107]) line(c, [[d * 58, y - 3], [d * 43, y]], s, 5); }
+  ell(c, 0, -97, 22, 16); paint(c, m);
+  if (!flat) { ell(c, 0, -72, 60, 16); paint(c, 'rgba(60,10,40,.10)'); }
   for (const s of [-1, 1]) { ell(c, s * 38, -101, 9, 6); paint(c, 'rgba(255,90,110,.38)'); }
   drawEyes(c, pet, p, ink);
-  const hx = p.lx * 3;
-  c.save(); c.translate(hx, p.ly * 2);
-  if (human) { ell(c, 0, -108, 4, 3); paint(c, shade(f, -.22)); drawMouth(c, p, ink, -97); }
-  else { ell(c, 0, -106, pet.species === 'dog' || pet.species === 'bear' ? 8 : 5.5, pet.species === 'dog' || pet.species === 'bear' ? 6 : 4); paint(c, pet.species === 'cat' || pet.species === 'bunny' ? '#e8697d' : '#2b1420'); drawMouth(c, p, ink, -99); }
+  c.save(); c.translate(p.lx * 3, p.ly * 2); const blunt = pet.species === 'dog' || pet.species === 'bear';
+  if (!flat) { ell(c, 0, -106, blunt ? 8 : 5.5, blunt ? 6 : 4); paint(c, blunt ? '#2b1420' : '#e8697d'); } drawMouth(c, p, ink, -99);
   if (pet.species === 'cat') for (const s of [-1, 1]) for (const k of [0, 1]) line(c, [[s * 33, -100 + k * 6], [s * 59, -104 + k * 11]], ink, 2);
   c.restore();
-  if (pet.glasses) { for (const s of [-1, 1]) { ell(c, s * 21, -118, 17); paint(c, 'rgba(255,255,255,.22)', '#2b1420', 4); } line(c, [[-5, -120], [5, -120]], '#2b1420', 4); }
 }
-function drawPhotoHead(c, img, p) {
-  const X = -64, Y = -188, S = 128, cut = .72, q = 256;
-  if (p.jaw > .1) { // the photo opens its mouth like a cut-out puppet
-    const lift = p.jaw * 13;
-    c.drawImage(img, 0, q * cut, q, q * (1 - cut), X, Y + S * cut, S, S * (1 - cut));
-    c.fillStyle = '#7c1530'; const [l, r] = img.gap; c.fillRect(X + l * S + 1, Y + S * cut - lift - 1, (r - l) * S - 2, lift + 3);
-    c.fillStyle = '#ff7d92'; c.fillRect(-14, Y + S * cut - lift * .3, 28, lift * .3 + 2);
-    c.save(); c.translate(-34, Y + S * cut); c.rotate(-p.jaw * .06); c.translate(34, -(Y + S * cut));
-    c.drawImage(img, 0, 0, q, q * cut, X, Y - lift, S, S * cut); c.restore();
-  } else c.drawImage(img, X, Y, S, S);
-  if (p.eye === 'closed') { // photos cannot blink, so they wear a sleep mask
-    c.beginPath(); c.roundRect(-52, -146, 104, 30, 14); paint(c, '#2f5bff', '#16277a', 3);
-    c.lineCap = 'round'; for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 24, -136, 9, .3, Math.PI - .3); paint(c, null, '#fff', 3); }
-  }
-  if (p.eye === 'heart') for (const s of [-1, 1]) { heart(c, s * 22, -132, 14); paint(c, '#e5264a', '#fff', 2.5); }
-  if (p.eye === 'dizzy') for (const s of [-1, 1]) { ell(c, s * 22, -132, 13); paint(c, '#fff', '#2b1420', 3); c.beginPath(); for (let a = 0; a < 11; a += .3) c.lineTo(s * 22 + Math.cos(a + p.pt * 9) * a, -132 + Math.sin(a + p.pt * 9) * a); paint(c, null, '#2b1420', 2.2); }
+function drawPetHead(c, pet, p) {
+  const ink = shade(pet.fur, -.72);
+  if (pet.species !== 'dog') drawEars(c, pet, p, ink);
+  ell(c, 0, -122, 56, 49); paint(c, pet.fur, ink); c.save(); ell(c, 0, -122, 54, 47); c.clip(); paintPetFace(c, pet, p); c.restore();
+  if (pet.species === 'dog') drawEars(c, pet, p, ink);
+  if (pet.glasses) { for (const s of [-1, 1]) { ell(c, s * 21, -118, 17); paint(c, 'rgba(255,255,255,.22)', '#2b1420', 4); } line(c, [[-5, -120], [5, -120]], '#2b1420', 4); }
 }
 function drawHat(c, kind, p, y) { // y = top of the head
   c.lineJoin = c.lineCap = 'round'; const ink = '#2b1420';
@@ -207,9 +152,13 @@ function drawJelly(c, pet, p) {
   body(); const g = c.createLinearGradient(0, -146, 0, 0); g.addColorStop(0, shade(f, .4)); g.addColorStop(1, f); c.globalAlpha = .88; paint(c, g); c.globalAlpha = 1;
   c.save(); body(); c.clip(); ell(c, 0, 8, 74, 24); paint(c, shade(f, -.18)); for (const [x, y, r] of [[-34, -34, 6], [30, -48, 4], [40, -26, 7]]) { ell(c, x, y - (p.pt * 14 % 34), r); paint(c, 'rgba(255,255,255,.35)'); } c.restore();
   body(); paint(c, null, ink); c.lineCap = 'round'; c.beginPath(); c.arc(-8, -92, 42, Math.PI * 1.1, Math.PI * 1.36); paint(c, null, 'rgba(255,255,255,.85)', 8);
-  c.save(); c.translate(0, 48); for (const s of [-1, 1]) { ell(c, s * 40, -101, 9, 6); paint(c, 'rgba(255,70,100,.4)'); } drawEyes(c, pet, p, ink); drawMouth(c, p, ink, -100); c.restore();
+  if (pet.species === 'person') { // a jelly still wears your hair, brows and glasses
+    const C = toonOf(pet), k = 74, run = C.bald ? [] : hairRun(C).filter(j => Math.cos(j / RAYS * TAU) > -.15); c.save(); c.translate(0, -84); c.scale(k, k); c.lineJoin = c.lineCap = 'round';
+    paintFace(c, C, p, { nose: 0, plain: 1, dot: 1, big: 1.6, cheeks: .35 }); c.globalAlpha = .93; frontHair(c, C, run, hairTips(C, run).map(([x, y]) => [x * 1.02, y * 1.06]), 4 / k); c.restore();
+  } else { c.save(); c.translate(0, 48); for (const s of [-1, 1]) { ell(c, s * 40, -101, 9, 6); paint(c, 'rgba(255,70,100,.4)'); } drawEyes(c, pet, p, ink); drawMouth(c, p, ink, -100); c.restore(); }
 }
-function drawProp(c, p) {
+function drawProp(c, p, loose) { // loose: only the bits that float about; the toys have solid props
+  if (loose && ['laptop', 'balloon', 'board', 'snack'].includes(p.prop)) return;
   const t = p.pt, ink = '#2b1420'; c.lineCap = c.lineJoin = 'round';
   const word = (s, x, y, size, col, a = 1) => { c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(p.flip, 1); c.font = `800 ${size}px Grandstander, ui-rounded, sans-serif`; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = '#fff'; c.strokeText(s, 0, 0); c.fillStyle = col; c.fillText(s, 0, 0); c.restore(); };
   if (p.prop === 'zzz') for (let i = 0; i < 3; i++) { const k = (t * .45 + i / 3) % 1; word('z', 62 + k * 34 + Math.sin(k * 7) * 6, -140 - k * 74, 16 + k * 20, '#2f5bff', Math.sin(k * Math.PI)); }
@@ -224,41 +173,49 @@ function drawProp(c, p) {
   if (p.prop === 'stars') for (let i = 0; i < 4; i++) { const a = t * 5 + i * TAU / 4; word('★', Math.cos(a) * 62, -172 + Math.sin(a) * 13, 22, '#e09a00'); }
   if (p.prop === 'confetti') for (let i = 0; i < 22; i++) { const k = (t * .55 + i * .37) % 1, x = ((i * 53) % 230) - 115; c.save(); c.globalAlpha = 1 - k * k; c.translate(x + Math.sin(t * 4 + i) * 7, -245 + k * 245); c.rotate(t * 5 + i); c.fillStyle = ['#e5264a', '#ffcf33', '#2f5bff', '#ff8fb1'][i % 4]; c.fillRect(-5, -3, 10, 6); c.restore(); }
 }
-function drawRig(c, pet, p, head) {
+function drawRig(c, pet, p) {
   c.save(); c.scale(p.flip, 1); c.translate(0, -p.y);
   if (p.prop === 'board') c.translate(0, -22);
   c.save(); c.translate(0, -90); c.rotate(p.spin); c.translate(0, 90); c.rotate(p.lean); c.scale(p.sx, p.sy);
   if (pet.style === 'jelly') { drawJelly(c, pet, p); if (pet.hat !== 'none') { c.save(); c.translate(0, pet.hat === 'shades' || pet.hat === 'phones' ? 50 : 26); drawHat(c, pet.hat, p, -166); c.restore(); } }
   else {
-    const neck = () => { c.save(); c.translate(p.hx, -76 + p.hy); c.rotate(p.tilt); c.translate(0, 76); };
-    if (!head && pet.species === 'person' && pet.hair === 'long') { neck(); drawCartoonHead(c, pet, p, 'back'); c.restore(); }
-    drawBody(c, pet, p); neck();
-    head ? drawPhotoHead(c, head, p) : drawCartoonHead(c, pet, p);
-    if (pet.hat !== 'none' && !(head && p.eye === 'closed' && pet.hat === 'shades')) { c.save(); if (head && pet.hat === 'shades') c.translate(0, -11); drawHat(c, pet.hat, p, (head ? -178 : -166) - (p.jaw > .1 && head ? p.jaw * 13 : 0)); c.restore(); }
+    const neck = () => { c.save(); c.translate(p.hx, -76 + p.hy); c.rotate(p.tilt); c.translate(0, 76); }, human = pet.species === 'person', C = human && toonOf(pet), o = pet.style === 'pixel' ? { big: 1.7, thick: 1.7, cheeks: 0, plain: 1, dot: 1, rise: -.07 } : {};
+    if (human) { neck(); drawToonHead(c, C, p, 'back'); c.restore(); }
+    drawBody(c, pet, p); neck(); human ? drawToonHead(c, C, p, '', 82, 4, o) : drawPetHead(c, pet, p);
+    if (pet.hat !== 'none') { c.save(); const eyes = human ? -70 - C.oval[18][1] * 82 + 120 : 0; if (human && (pet.hat === 'shades' || pet.hat === 'phones')) c.translate(0, eyes); if (human && pet.hat === 'phones') c.scale((C.oval[8][0] * 82 + 9) / 60, 1); drawHat(c, pet.hat, p, human ? toonTop(C) + 4 : -166); c.restore(); }
     c.restore();
   }
   c.restore(); drawProp(c, p); c.restore();
 }
 
+const SOLID = { bobble: 1, brick: 1 }; // styles made of real 3D shapes
+const dots = mk(8); { const c = dots.getContext('2d'); c.fillStyle = '#2b1420'; ell(c, 4, 4, 1.7); c.fill(); }
+function palette(pet) { const a = new Set(['#1c1016', '#ffffff', '#fffdf8', '#e5264a', '#ff9db0', '#5e1226', '#ffcf33', '#2f5bff', '#39405e', '#2b1420']); for (const h of [pet.fur, pet.fur2, pet.hairColor, pet.outfit]) for (const k of [-.68, -.4, -.18, 0, .25]) a.add(shade(h, k)); a.add(pet.eye); if (pet.species === 'person') { const C = toonOf(pet); for (const h of [C.lip, C.browC, C.eyeC, C.beardC]) a.add(h); } return [...a].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))); }
+
 // Turns a pose into pixels, in the pet's chosen style.
 class Painter {
-  constructor(px) { this.px = px; this.a = mk(px); this.b = mk(px); this.s = mk(100); }
-  render(ctx, pet, pose, heads) {
+  constructor(px) { this.px = px; this.a = mk(px); this.b = mk(px); this.s = mk(76); this.sb = mk(76 * 4); this.near = new Map(); }
+  render(ctx, pet, pose) {
     const px = this.px, k = px / BOX, p = { ...REST(), ...pose };
     ctx.clearRect(0, 0, px, px);
     if (p.shadow) { ctx.fillStyle = 'rgba(30,8,24,.20)'; const s = Math.max(.35, 1 - p.y / 160); ell(ctx, OX * k, (OY + 4) * k, 46 * k * s, 7 * k * s); ctx.fill(); }
-    const rig = (c, z, head) => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(z, 0, 0, z, OX * z, OY * z); drawRig(c, pet, p, head); };
-    if (pet.style === 'pixel') {
-      const c = this.s.getContext('2d', { willReadFrequently: true }); rig(c, 100 / BOX, heads?.plain);
-      const d = c.getImageData(0, 0, 100, 100), a = d.data;
-      for (let i = 0; i < a.length; i += 4) { a[i + 3] = a[i + 3] > 110 ? 255 : 0; for (let j = 0; j < 3; j++) a[i + j] = Math.min(255, Math.round(a[i + j] / 36) * 36); }
+    if (SOLID[pet.style] && toyReady) { renderToy(toyReady, ctx, px, pet, p); ctx.save(); ctx.setTransform(k, 0, 0, k, OX * k, OY * k); ctx.scale(p.flip, 1); ctx.translate(0, -p.y); drawProp(ctx, p, true); ctx.restore(); return; }
+    const rig = (c, z) => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(z, 0, 0, z, OX * z, OY * z); drawRig(c, pet, p); };
+    if (pet.style === 'pixel') { // few pixels, few colours, like an old game
+      const n = this.s.width, N = n * 4, c = this.s.getContext('2d'), e = this.sb.getContext('2d', { willReadFrequently: true }); rig(e, N / BOX); if (this.palPet !== pet) { this.palPet = pet; this.pal = palette(pet); this.near.clear(); }
+      const src = e.getImageData(0, 0, N, N).data, d = c.createImageData(n, n), a = d.data, votes = new Uint8Array(this.pal.length);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { // each pixel takes the commonest colour under it, so edges stay crisp
+        votes.fill(0); let best = -1, top = 0, seen = 0;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const s = ((y * 4 + j) * N + x * 4 + i) * 4; if (src[s + 3] < 128) continue; seen++; const key = src[s] >> 3 << 10 | src[s + 1] >> 3 << 5 | src[s + 2] >> 3; let q = this.near.get(key); if (q === undefined) { let far = 1e9; this.pal.forEach((v, m) => { const z = (v[0] - src[s]) ** 2 * .3 + (v[1] - src[s + 1]) ** 2 * .59 + (v[2] - src[s + 2]) ** 2 * .2; if (z < far) { far = z; q = m; } }); this.near.set(key, q); } if (++votes[q] > top) { top = votes[q]; best = q; } }
+        if (seen < 8) continue; const o = (y * n + x) * 4, v = this.pal[best]; a[o] = v[0]; a[o + 1] = v[1]; a[o + 2] = v[2]; a[o + 3] = 255;
+      }
       c.putImageData(d, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(this.s, 0, 0, px, px); ctx.imageSmoothingEnabled = true; return;
     }
-    const c = this.a.getContext('2d'); rig(c, k, pet.style === 'bobble' ? heads?.plain : pet.style === 'comic' ? heads?.comic : null);
-    if (pet.style === 'bobble' || pet.style === 'comic') { // die-cut sticker edge
-      const b = this.b.getContext('2d'), r = (pet.style === 'comic' ? 4 : 5) * k;
-      b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, px, px); b.drawImage(this.a, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = pet.style === 'comic' ? '#2b1420' : '#fff'; b.fillRect(0, 0, px, px);
-      for (let i = 0; i < 12; i++) ctx.drawImage(this.b, Math.cos(i * TAU / 12) * r, Math.sin(i * TAU / 12) * r);
+    const c = this.a.getContext('2d'); rig(c, k);
+    if (pet.style === 'comic') { // printed dots down the shaded side, and a thick ink edge
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; const b = this.b.getContext('2d'); b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, px, px); b.save(); b.scale(k * .62, k * .62); b.fillStyle = b.createPattern(dots, 'repeat'); b.fillRect(0, 0, px / k / .62, px / k / .62); b.restore();
+      b.globalCompositeOperation = 'destination-in'; const g = b.createLinearGradient(px * .42, px * .3, px * .68, px * .5); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); b.fillStyle = g; b.fillRect(0, 0, px, px); c.drawImage(this.b, 0, 0); c.globalCompositeOperation = 'source-over';
+      b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, px, px); b.drawImage(this.a, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = '#1c0d15'; b.fillRect(0, 0, px, px); b.globalCompositeOperation = 'source-over'; for (let i = 0; i < 12; i++) ctx.drawImage(this.b, Math.cos(i * TAU / 12) * 3.4 * k, Math.sin(i * TAU / 12) * 3.4 * k);
     }
     ctx.drawImage(this.a, 0, 0);
   }

@@ -24,7 +24,7 @@ main{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 #cut{width:100%;max-width:360px;display:block;margin:0 auto 10px;border-radius:18px;touch-action:none;cursor:grab;background:#35112a}
 .row{display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:48px}.row input[type=range]{flex:1;accent-color:var(--hot)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#tip{font-size:15px;text-align:center;margin-bottom:12px}
-#styles{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}#styles button{font-size:14px;flex-direction:column;padding:4px 4px 10px;border:3px solid transparent}#styles [aria-pressed=true]{border-color:var(--hot)}#styles canvas{width:100%;aspect-ratio:1}
+#styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#styles button{font-size:14px;flex-direction:column;padding:4px 4px 10px;border:3px solid transparent}#styles [aria-pressed=true]{border-color:var(--hot)}#styles canvas{width:100%;max-width:150px;aspect-ratio:1}
 fieldset{border:0;padding:0;margin:0 0 14px}legend{font-weight:700;padding:0;margin-bottom:6px}.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:8px 13px}.chips [aria-pressed=true]{background:var(--ink);color:var(--card)}
 input[type=text],input[type=date],textarea{font:16px/1.4 Figtree,system-ui,sans-serif;width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:2px solid var(--soft);background:var(--card);color:var(--ink)}textarea{resize:vertical}
 .colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:4px 16px}input[type=color]{width:52px;height:44px;border:0;padding:0;background:none;cursor:pointer}
@@ -39,3 +39,4 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--hot);flex:none}
 #desk{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
 html.live,html.live body{background:transparent!important;color-scheme:normal;overflow:hidden}html.live #studio{display:none}
 .menu{position:absolute;background:#fff;border:3px solid #35112a;border-radius:16px;padding:6px;display:grid;min-width:210px}.menu button{background:none;color:#35112a;justify-content:flex-start;min-height:36px;padding:6px 12px;font-size:15px}.menu button:hover{background:#ffe3ea}.menu hr{width:100%;border:0;border-top:2px solid #ffe3ea;margin:4px 0}
+#boldness{margin-top:16px}#boldness fieldset{margin:0}

@@ -3,13 +3,13 @@
 const LIVE_WINDOW = { frame: false, transparent: true, alwaysOnTop: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, roundedCorners: false, dragHeight: 0 };
 const STUDIO_WINDOW = { titleBarStyle: 'default', width: 1180, height: 800, minWidth: 420, minHeight: 560 };
 
-async function appIcon(pet, heads, template) {
+async function appIcon(pet, template) {
   const c = mk(template ? 64 : 256), x = c.getContext('2d');
   if (template) { x.fillStyle = '#000'; for (const [a, b, r, s] of [[32, 42, 15, 12], [12, 27, 6, 8], [25, 14, 6, 9], [40, 14, 6, 9], [53, 27, 6, 8]]) { ell(x, a, b, r, s); x.fill(); } return c.toDataURL('image/png'); }
-  x.beginPath(); x.roundRect(12, 12, 232, 232, 54); x.fillStyle = '#ff9db8'; x.fill(); x.save(); x.clip(); const a = mk(420), p = pose('idle', 0); p.shadow = 0; new Painter(420).render(a.getContext('2d'), pet, p, heads); x.drawImage(a, -82, -52); x.restore(); return c.toDataURL('image/png');
+  x.beginPath(); x.roundRect(12, 12, 232, 232, 54); x.fillStyle = '#ff9db8'; x.fill(); x.save(); x.clip(); const a = mk(420), p = pose('idle', 0); p.shadow = 0; new Painter(420).render(a.getContext('2d'), pet, p); x.drawImage(a, -82, -52); x.restore(); return c.toDataURL('image/png');
 }
 
-async function runLive(desktop, pet, heads, backToStudio) {
+async function runLive(desktop, pet, backToStudio) {
   document.documentElement.classList.add('live');
   const box = document.getElementById('desk'); box.hidden = false; const win = desktop.window;
   let ignoring = null, menu = null; const ignore = async v => { if (v === ignoring) return; ignoring = v; try { await win.setIgnoreMouseEvents(v, { forward: true }); } catch (e) { ignoring = null; throw e; } };
@@ -22,7 +22,7 @@ async function runLive(desktop, pet, heads, backToStudio) {
   };
   await win.setVisibleOnAllWorkspaces(true).catch(() => {}); await cover();
   const life = new Life(box, { onArrive: () => { const was = area; area = null; return cover().catch(e => { area = was; console.error(e); }); }, onChange: () => tray() });
-  life.setPet(pet, heads); addEventListener('resize', () => life.resize());
+  life.setPet(pet); addEventListener('resize', () => life.resize());
 
   const over = (x, y) => !!document.elementFromPoint(x, y)?.closest('[data-hit]');
   const track = (x, y) => { life.cursor = [x, y]; ignore(!(life.drag || menu || over(x, y))).catch(console.error); };
@@ -41,7 +41,7 @@ async function runLive(desktop, pet, heads, backToStudio) {
     { type: 'separator' },
     { label: 'Open the studio', click: backToStudio },
   ];
-  let paw = await appIcon(pet, heads, true), trayOn = true;
+  let paw = await appIcon(pet, true), trayOn = true;
   const tray = async () => { if (!trayOn || !paw) return; const title = life.focus ? Math.ceil((life.focus.until - Date.now()) / 60000) + ' min' : ''; try { await desktop.tray.set({ icon: paw, ...(title ? { title } : {}), toolTip: pet.name, menu: items() }); } catch (e) { trayOn = false; console.warn('No menu bar item:', e.message); } };
   tray(); setInterval(() => life.focus && tray(), 30000);
   desktop.globalShortcut.register('Alt+Shift+P', () => here() ? life.leave() : life.come()).catch(e => console.warn('No shortcut:', e.message));

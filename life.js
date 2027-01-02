@@ -7,7 +7,7 @@ const sameDay = md => { const d = new Date(); return md === `${String(d.getMonth
 
 class Life {
   constructor(box, { preview = false, onChange = () => {}, onArrive = null } = {}) {
-    Object.assign(this, { box, preview, onChange, onArrive, pet: SAMPLE, heads: null, mode: 'away', away: .4, x: 0, y: 0, vx: 0, vy: 0, dir: 1, act: null, queue: [], paused: false, cursor: null, drag: null, focus: null, ph: 0 });
+    Object.assign(this, { box, preview, onChange, onArrive, pet: SAMPLE, mode: 'away', away: .4, x: 0, y: 0, vx: 0, vy: 0, dir: 1, act: null, queue: [], paused: false, cursor: null, drag: null, focus: null, ph: 0 });
     this.el = Object.assign(document.createElement('div'), { className: 'pal' });
     this.cv = document.createElement('canvas'); this.hit = Object.assign(document.createElement('div'), { className: 'hit' }); this.hit.dataset.hit = '';
     this.bubble = Object.assign(document.createElement('div'), { className: 'bubble', hidden: true }); this.bubble.dataset.hit = '';
@@ -20,7 +20,7 @@ class Life {
   }
   local(e) { const r = this.box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   resize() { this.w = this.box.clientWidth; this.h = this.box.clientHeight; const H = HEIGHT[this.pet.size] * (this.preview ? Math.min(1, this.h / 330) : 1); this.B = Math.round(H * BOX / 190); const px = Math.round(this.B * Math.min(2, devicePixelRatio || 1)); if (px !== this.px) { this.px = this.cv.width = this.cv.height = px; this.painter = new Painter(px); this.ctx = this.cv.getContext('2d'); } this.el.style.width = this.el.style.height = this.B + 'px'; }
-  setPet(pet, heads) { this.pet = pet; this.heads = heads; this.resize(); if (this.paused) this.draw(); }
+  setPet(pet) { this.pet = pet; this.party = null; this.resize(); if (this.paused) this.draw(); }
   get ground() { return this.h - (this.preview ? this.h * .13 : 4); }
   tricks() { return this.pet.tricks.length ? this.pet.tricks : ['wave']; }
 
@@ -134,7 +134,7 @@ class Life {
     const p = pose(name, t, name === 'walk' || name === 'zoom' ? this.ph : undefined, k); p.flip = this.dir;
     if (this.cursor && ['idle', 'sit', 'talk'].includes(name)) { const dx = this.cursor[0] - this.x, dy = this.cursor[1] - (this.y - this.B * .4); p.lx = Math.max(-1, Math.min(1, dx / 180)) * this.dir; p.ly = Math.max(-1, Math.min(1, dy / 180)); p.tilt += p.lx * .07; }
     if (!this.bubble.hidden && name === 'idle' && this.sayLeft > 2) p.jaw = up(S(t * 13)) * .5;
-    this.painter.render(this.ctx, sameDay(this.pet.birthday) ? { ...this.pet, hat: 'party' } : this.pet, p, this.heads);
+    this.painter.render(this.ctx, sameDay(this.pet.birthday) ? this.party ??= { ...this.pet, hat: 'party' } : this.pet, p);
     const top = this.y - this.B * OY / BOX; this.el.style.visibility = 'visible'; this.el.style.transform = `translate3d(${(this.x - this.B / 2).toFixed(1)}px,${top.toFixed(1)}px,0)`;
     if (!this.bubble.hidden) { const w = this.bubble.offsetWidth, h = this.bubble.offsetHeight, x = Math.max(8, Math.min(this.w - w - 8, this.x - w / 2)), y = Math.max(8, Math.min(this.h - h - 14, top + this.B * .15 - h)); this.bubble.style.transform = `translate(${x}px,${y}px)`; this.bubble.style.setProperty('--tail', Math.max(18, Math.min(w - 18, this.x - x)) + 'px'); }
   }
